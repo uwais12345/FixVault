@@ -107,3 +107,80 @@ Allowed environments are `dev`, `staging`, and `prod`; allowed severities are `l
 6. Log in as another user and attempt that update and `DELETE`; each should return 403.
 7. As the author, send `DELETE /api/fixes/<id>`; expect 200. Invalid IDs return 400 and valid but nonexistent IDs return 404.
 8. Remove the bearer token and request the list or create a Fix; each returns 401.
+
+## Phase 4 MongoDB text search
+
+FixVault supports searching saved fixes across `errorMessage`, `title`, and `tags` using MongoDB's native text search and relevance scoring.
+
+### Search endpoint
+
+- **Endpoint:** `GET /api/fixes/search?q=<search term>`
+- **Authentication:** Required (`Authorization: Bearer <JWT>`). Missing, invalid, or expired tokens return HTTP `401`.
+- **Query validation:** `q` must be a single non-empty string after trimming (max 200 characters). Missing, empty, whitespace-only, overlong, or repeated/non-string `q` parameters return HTTP `400`.
+- **Route ordering:** `/search` is registered before `/:id` in `server/routes/fixRoutes.js` so Express does not treat `"search"` as a fix ObjectId.
+
+Example request:
+
+```http
+GET /api/fixes/search?q=cors%20policy HTTP/1.1
+Host: localhost:5000
+Authorization: Bearer <your_jwt_token>
+```
+
+Example response (`200 OK`):
+
+```json
+{
+  "success": true,
+  "data": {
+    "fixes": [
+      {
+        "_id": "691234567890abcdef123456",
+        "title": "CORS error on login API",
+        "errorMessage": "Access to fetch blocked by CORS policy: No Access-Control-Allow-Origin header.",
+        "rootCause": "Express server did not enable CORS for the React origin.",
+        "solution": "Configure Express CORS middleware to allow the frontend origin.",
+        "tags": ["cors", "express", "react"],
+        "environment": "dev",
+        "severity": "medium",
+        "author": {
+          "_id": "691234567890abcdef000001",
+          "name": "Ada Example",
+          "email": "ada@example.com"
+        },
+        "upvotes": [],
+        "createdAt": "2026-12-12T21:30:00.000Z",
+        "score": 1.6666666666666665
+      }
+    ]
+  }
+}
+```
+
+When no documents match, the endpoint returns HTTP `200` with `{"success":true,"data":{"fixes":[]}}`.
+
+### MongoDB text index & startup initialization
+
+- `server/models/Fix.js` defines one compound text index (`fix_text_search_idx`) on `{ errorMessage: 'text', title: 'text', tags: 'text' }`.
+- During normal server startup (`npm run dev` or `node server/server.js`), `server/server.js` calls `Fix.createIndexes()` after `connectDB()` succeeds. `createIndexes()` creates any missing schema indexes without dropping existing database indexes.
+- Search queries use MongoDB `$text` and `$search`, score matches with `{ $meta: 'textScore' }`, and sort deterministically with `{ score: { $meta: 'textScore' }, createdAt: -1, _id: -1 }` so equal relevance scores break ties with newer fixes first.
+
+### Known limitations of native MongoDB text search
+
+- **Word-based & stemmed matching (not arbitrary substrings):** MongoDB tokenizes and stems whole words (e.g., `"policy"` matches `"policy"`, but partial substrings like `"licy"` or `"cor"` will not match).
+- **Stop words & punctuation:** Common English stop words (`"the"`, `"on"`, `"for"`, `"by"`) and punctuation are ignored during tokenization.
+- **Single text index per collection:** MongoDB allows only one text index per collection, so adding or changing indexed fields later requires carefully replacing that text index rather than adding a second one.
+
+### Postman search checks
+
+1. Register/log in and set Postman Authorization to **Bearer Token** with your JWT.
+2. Create the representative fix (`POST /api/fixes`) with title `"CORS error on login API"`, error message `"Access to fetch blocked by CORS policy: No Access-Control-Allow-Origin header."`, and tags `["cors", "express", "react"]`.
+3. Send `GET /api/fixes/search?q=cors%20policy`; expect `200` and the matching fix with safe `author` (`name`, `email`, no `passwordHash`).
+4. Send `GET /api/fixes/search` (missing `q`), `GET /api/fixes/search?q=` (empty), `GET /api/fixes/search?q=%20%20` (whitespace), and `GET /api/fixes/search?q=cors&q=policy` (repeated key); expect `400` for each.
+5. Send `GET /api/fixes/search?q=unmatchedtokenxyz`; expect `200` with `"fixes": []`.
+6. Remove the Bearer token and send `GET /api/fixes/search?q=cors`; expect `401`.
+7. Send `GET /api/fixes/<id>` with a valid fix ID; expect `200` (confirming `/search` and `/:id` do not conflict).
+
+### Phase 4 automated test results
+
+Ran `npm test` against MongoDB Atlas (`node --test server/tests/*.test.js`): **30 tests passed, 0 failed** (covering 10 authentication subtests in `server/tests/auth.test.js`, 9 Fix CRUD subtests in `server/tests/fixes.test.js`, and 8 search subtests in `server/tests/search.test.js`, plus the 3 top-level test blocks). Health check on temporary server startup also returned `200` (`{"success":true,"data":{"status":"ok","database":"connected"}}`).

@@ -1,9 +1,10 @@
 const express = require('express');
-const { body, param } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const authenticate = require('../middleware/authenticate');
 const {
   createFix,
   getAllFixes,
+  searchFixes,
   getFixById,
   updateFix,
   deleteFix,
@@ -52,6 +53,21 @@ const createValidation = [
 ];
 
 const idValidation = param('id').isMongoId().withMessage('Fix ID must be a valid MongoDB ObjectId.');
+const maxSearchLength = 200;
+const searchValidation = [
+  query('q')
+    .exists({ values: 'undefined' })
+    .withMessage('Search query is required.')
+    .bail()
+    .isString()
+    .withMessage('Search query must be text.')
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage('Search query cannot be empty.')
+    .isLength({ max: maxSearchLength })
+    .withMessage(`Search query must be ${maxSearchLength} characters or fewer.`),
+];
 
 const updateValidation = [
   body().custom((payload) => {
@@ -85,6 +101,7 @@ router.use(authenticate);
 
 router.post('/', createValidation, createFix);
 router.get('/', getAllFixes);
+router.get('/search', searchValidation, searchFixes);
 router.get('/:id', idValidation, getFixById);
 router.put('/:id', idValidation, updateValidation, updateFix);
 router.delete('/:id', idValidation, deleteFix);

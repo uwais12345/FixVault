@@ -64,4 +64,9 @@ const fixSchema = new mongoose.Schema({
   },
 });
 
+fixSchema.index(
+  { errorMessage: 'text', title: 'text', tags: 'text' },
+  { name: 'fix_text_search_idx' },
+);
+
 module.exports = mongoose.model('Fix', fixSchema);

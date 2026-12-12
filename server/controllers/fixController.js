@@ -59,6 +59,28 @@ async function getAllFixes(req, res) {
   return res.status(200).json({ success: true, data: { fixes } });
 }
 
+async function searchFixes(req, res) {
+  if (validationFailed(req, res)) return;
+
+  if (typeof req.query.q !== 'string') {
+    return res.status(400).json({ success: false, message: 'Search query must be text.' });
+  }
+
+  const searchTerm = req.query.q.trim();
+  if (!searchTerm) {
+    return res.status(400).json({ success: false, message: 'Search query cannot be empty.' });
+  }
+
+  const fixes = await Fix.find(
+    { $text: { $search: searchTerm } },
+    { score: { $meta: 'textScore' } },
+  )
+    .sort({ score: { $meta: 'textScore' }, createdAt: -1, _id: -1 })
+    .populate('author', 'name email');
+
+  return res.status(200).json({ success: true, data: { fixes } });
+}
+
 async function getFixById(req, res) {
   if (validationFailed(req, res)) return;
   if (!validId(req.params.id)) {
@@ -117,6 +139,7 @@ async function deleteFix(req, res) {
 module.exports = {
   createFix,
   getAllFixes,
+  searchFixes,
   getFixById,
   updateFix,
   deleteFix,

@@ -5,6 +5,7 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 const express = require('express');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
+const Fix = require('./models/Fix');
 const authRoutes = require('./routes/authRoutes');
 const fixRoutes = require('./routes/fixRoutes');
 const errorHandler = require('./middleware/errorHandler');
@@ -34,9 +35,11 @@ function startServer() {
   app.listen(port, () => {
     console.log(`FixVault server listening on port ${port}.`);
 
-    connectDB().catch((error) => {
-      console.error(`MongoDB connection failed: ${error.message}`);
-    });
+    connectDB()
+      .then(() => Fix.createIndexes())
+      .catch((error) => {
+        console.error(`MongoDB connection failed: ${error.message}`);
+      });
   });
 }
 

@@ -9,6 +9,7 @@ const Fix = require('./models/Fix');
 const Comment = require('./models/Comment');
 const authRoutes = require('./routes/authRoutes');
 const fixRoutes = require('./routes/fixRoutes');
+const statsRoutes = require('./routes/statsRoutes');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
@@ -30,6 +31,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/fixes', fixRoutes);
+app.use('/api/stats', statsRoutes);
 app.use(errorHandler);
 
 function startServer() {

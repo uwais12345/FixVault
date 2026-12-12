@@ -69,4 +69,9 @@ fixSchema.index(
   { name: 'fix_text_search_idx' },
 );
 
+fixSchema.index(
+  { createdAt: -1, _id: -1 },
+  { name: 'fix_recent_idx' },
+);
+
 module.exports = mongoose.model('Fix', fixSchema);

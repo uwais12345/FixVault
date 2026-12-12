@@ -283,3 +283,114 @@ Example `201 Created` response:
 ### Phase 5 automated test results
 
 Ran `npm test` against MongoDB Atlas (`node --test server/tests/*.test.js`): **42 tests passed, 0 failed** across 4 test suites (10 authentication subtests in `server/tests/auth.test.js`, 9 Fix CRUD subtests in `server/tests/fixes.test.js`, 11 upvote/comment/cleanup subtests in `server/tests/interactions.test.js`, and 8 search subtests in `server/tests/search.test.js`, plus the 4 top-level suite blocks). Temporary server health check on port `5056` returned `200` (`{"success":true,"data":{"status":"ok","database":"connected"}}`).
+
+## Phase 6 dashboard statistics and aggregation
+
+FixVault provides a global community statistics endpoint calculated directly from MongoDB collections using database-side aggregation.
+
+### Statistics endpoint
+
+- **Endpoint:** `GET /api/stats`
+- **Authentication:** Required (`Authorization: Bearer <JWT>`). Missing, invalid, or expired tokens return HTTP `401`.
+- **Success:** Returns HTTP `200` with `{ success: true, data: { ... } }`.
+
+Example request:
+
+```http
+GET /api/stats HTTP/1.1
+Host: localhost:5000
+Authorization: Bearer <your_jwt_token>
+```
+
+Example response (`200 OK`):
+
+```json
+{
+  "success": true,
+  "data": {
+    "overview": {
+      "totalUsers": 3,
+      "totalFixes": 7,
+      "totalUpvotes": 10,
+      "totalComments": 2
+    },
+    "fixesBySeverity": [
+      { "severity": "low", "count": 3 },
+      { "severity": "medium", "count": 2 },
+      { "severity": "high", "count": 2 }
+    ],
+    "fixesByEnvironment": [
+      { "environment": "dev", "count": 3 },
+      { "environment": "staging", "count": 2 },
+      { "environment": "prod", "count": 2 }
+    ],
+    "topTags": [
+      { "tag": "express", "count": 3 },
+      { "tag": "mongodb", "count": 2 }
+    ],
+    "topFixes": [
+      {
+        "_id": "691234567890abcdef123456",
+        "title": "Dev medium fix C",
+        "severity": "medium",
+        "tags": ["express", "node"],
+        "upvoteCount": 3,
+        "createdAt": "2025-02-01T00:00:00.000Z"
+      }
+    ],
+    "recentFixes": [
+      {
+        "_id": "691234567890abcdef654321",
+        "title": "MongoDB Atlas SRV lookup fix",
+        "severity": "low",
+        "tags": ["mongodb"],
+        "createdAt": "2025-07-01T00:00:00.000Z"
+      }
+    ]
+  }
+}
+```
+
+### Dashboard metrics & aggregation pipelines
+
+`server/controllers/statsController.js` runs three database queries concurrently via `Promise.all()`:
+
+1. **`User.countDocuments()` (`overview.totalUsers`):** Counts registered developers in MongoDB (`0` when empty). Note that `countDocuments()` is not a guaranteed `O(1)` metadata-only operation; it scans the relevant index/collection for exact accuracy.
+2. **`Comment.aggregate()` (`overview.totalComments`):** Joins each comment against `fixes` using `$lookup` (with an inner `$project: { _id: 1 }` and `$limit: 1` pipeline so full parent documents are not materialized), filters with `$match` on `'parentFix.0': { $exists: true }` to exclude any orphan comments left by non-transactional deletions, and counts with `$count`.
+3. **`Fix.aggregate([{ $facet: ... }])`:** Computes six statistics over `fixes` in a single pass:
+   - `overview`: `$group` sums fixes (`$sum: 1`) and total upvote counts (`$sum: { $size: { $ifNull: ['$upvotes', []] } }`).
+   - `bySeverity` & `byEnvironment`: `$group` by `$severity` / `$environment`, then normalized in JavaScript so `low`, `medium`, `high` and `dev`, `staging`, `prod` always appear with `0` when missing.
+   - `topTags`: `$unwind` on `$tags`, `$project` trimming strings and filtering non-strings/empty strings (`$match`), `$group` by `{ fixId: '$_id', tag: '$tag' }` to deduplicate repeated tags within one fix, `$group` by tag with `$sum: 1`, `$sort` (`count: -1, _id: 1`), `$limit: 5`, and `$project` (`{ _id: 0, tag: '$_id', count: 1 }`).
+   - `topFixes`: projects safe fields + `upvoteCount`, sorts `{ upvoteCount: -1, createdAt: -1, _id: -1 }`, limits to `5`.
+   - `recentFixes`: sorts `{ createdAt: -1, _id: -1 }`, limits to `5`, projects safe fields only (`_id`, `title`, `severity`, `tags`, `createdAt`).
+
+### Database index details (`fix_recent_idx`)
+
+- `server/models/Fix.js` adds compound index `{ createdAt: -1, _id: -1 }` named `fix_recent_idx`, initialized additively at startup via `Fix.createIndexes()` without dropping existing indexes (`_id_` and `fix_text_search_idx`).
+- Verified with `.explain('executionStats')` on a standalone sorted query (`Fix.find().sort({ createdAt: -1, _id: -1 }).limit(5)`), which produced an `IXSCAN` on `fix_recent_idx`.
+- **Important nuance:** Sorting inside a `$facet` sub-pipeline generally cannot directly use a collection index; `fix_recent_idx` directly accelerates standalone top-level sorted queries such as `GET /api/fixes`.
+- **Tradeoff:** Adding an index consumes additional RAM/disk storage and adds minor write overhead because MongoDB updates `fix_recent_idx` on every fix insert or indexed-field update.
+
+### Known performance & consistency limitations
+
+- **Concurrent snapshot consistency:** Running `User.countDocuments()`, `Comment.aggregate()`, and `Fix.aggregate()` concurrently with `Promise.all()` lowers response latency, but the three queries do not execute inside a single point-in-time snapshot transaction—if new fixes or comments are created mid-request, `totalFixes` and `totalComments` may reflect slightly different instants.
+- **Orphan comment lookup cost:** Using `$lookup` inside `Comment.aggregate()` guarantees orphan comments are excluded from `totalComments`, at the cost of checking each comment against `fixes._id` instead of a simpler collection count.
+
+### Test database isolation strategy
+
+- `server/tests/stats.test.js` connects Mongoose in its isolated process using an explicit `dbName` override (`fixvault_stats_test_<uuid>`) without modifying `server/.env` or touching the `fixvault` database.
+- This allows testing an empty database (`0` totals and `[]` lists), exact global counts, missing categories, and orphan comment exclusion without race conditions from other test suites.
+- Cleanup verifies both the exact generated database name and the `fixvault_stats_test_` prefix before calling `dropDatabase()` (falling back to dropping the verified test collections if Atlas RBAC restricts `dropDatabase`).
+
+### Postman stats checks
+
+1. Log in via `POST /api/auth/login` and copy the JWT.
+2. Send `GET /api/stats` without an Authorization header or with `Bearer invalid`; expect `401`.
+3. Send `GET /api/stats` with `Authorization: Bearer <token>`; expect `200` with `overview`, `fixesBySeverity`, `fixesByEnvironment`, `topTags`, `topFixes`, and `recentFixes`.
+4. Create a new fix, upvote it, and add a comment, then resend `GET /api/stats`; expect `totalFixes`, `totalUpvotes`, and `totalComments` to increment and the new fix to appear first in `recentFixes`.
+
+### Phase 6 files & automated test results
+
+- **Created:** `server/controllers/statsController.js`, `server/routes/statsRoutes.js`, `server/tests/stats.test.js`
+- **Modified:** `server/models/Fix.js`, `server/server.js`, `README.md`
+- **Test run (`npm test`):** **49 tests passed, 0 failed** across all 5 suites (`auth.test.js`: 10 subtests, `fixes.test.js`: 9 subtests, `interactions.test.js`: 11 subtests, `search.test.js`: 8 subtests, `stats.test.js`: 6 subtests, plus 5 suite-level blocks). Temporary health check on port `5057` returned `200` (`{"success":true,"data":{"status":"ok","database":"connected"}}`).

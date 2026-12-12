@@ -56,4 +56,54 @@ Set the base URL to `http://localhost:5000`.
 
 ### Automated test results
 
-Ran `npm test` against the configured MongoDB database: **11 tests passed, 0 failed**. Coverage includes invalid and valid registration, duplicate email, stored bcrypt hash, successful and failed login, missing/invalid/expired/valid JWTs, and the health endpoint. The test removes its uniquely generated user after completion.
+Ran `npm test` against the configured MongoDB database: **21 tests passed, 0 failed**. Coverage includes authentication, Fix CRUD, validation, ownership authorization, protected-field rejection, and the health endpoint. Tests use uniquely generated users/fixes and clean up only those records.
+
+## Phase 3 Fix API
+
+The `Fix` model stores a solved issue's title, error message, root cause, solution, tags, environment, severity, author reference, upvote references, and creation time. `author` and `upvotes` are MongoDB references to `User` documents; the Fix API only populates safe author fields (`name` and `email`).
+
+### CRUD endpoints
+
+All `/api/fixes` endpoints require `Authorization: Bearer <JWT>`.
+
+| Method and path | Purpose | Success |
+| --- | --- | --- |
+| `POST /api/fixes` | Create a fix; author is taken from the verified token, never the request body | 201 |
+| `GET /api/fixes` | List fixes newest first | 200 |
+| `GET /api/fixes/:id` | Get one fix | 200 |
+| `PUT /api/fixes/:id` | Update editable fix fields; only its author may update | 200 |
+| `DELETE /api/fixes/:id` | Delete a fix; only its author may delete | 200 |
+
+Create body example:
+
+```json
+{
+  "title": "CORS request blocked",
+  "errorMessage": "Request blocked by CORS policy",
+  "rootCause": "The frontend origin was not allowed by the API",
+  "solution": "Add the frontend origin to the server allowlist.",
+  "tags": ["cors", "api"],
+  "environment": "dev",
+  "severity": "medium"
+}
+```
+
+Allowed environments are `dev`, `staging`, and `prod`; allowed severities are `low`, `medium`, and `high`. Tags must be an array of non-empty strings. Updates accept one or more editable fields (`title`, `errorMessage`, `rootCause`, `solution`, `tags`, `environment`, `severity`); protected or unknown fields such as `author`, `upvotes`, or `createdAt` are rejected with 400.
+
+### CRUD, references, and authorization in simple terms
+
+- **CRUD** means Create, Read, Update, and Delete: the five endpoints above cover those actions for saved fixes.
+- A **Mongoose reference** stores another document's ObjectId. A fix's author points to the user who created it; the server can populate that reference to show safe author details.
+- **Authentication** answers “Who is making this request?” The JWT middleware verifies the bearer token and gives the route the verified user ID.
+- **Authorization** answers “Is this user allowed to do this?” The controller compares that verified ID to the fix's author ID before edits or deletes. A different user gets 403; a missing fix gets 404; invalid fields or IDs get 400.
+
+### Postman CRUD checks
+
+1. Register and log in using the Phase 2 steps, then copy the returned token.
+2. Set Postman's Authorization type to Bearer Token and paste the token for all Fix requests.
+3. Send `POST /api/fixes` with the JSON example above; expect 201 and a populated safe author. Supplying another `author` in the body does not change ownership.
+4. Send `GET /api/fixes`, then `GET /api/fixes/<id from create>`; expect 200, with the list newest first.
+5. Send `PUT /api/fixes/<id>` with `{"title":"Updated CORS fix"}` as the author; expect 200. Try protected fields such as `author` or `upvotes`; expect 400.
+6. Log in as another user and attempt that update and `DELETE`; each should return 403.
+7. As the author, send `DELETE /api/fixes/<id>`; expect 200. Invalid IDs return 400 and valid but nonexistent IDs return 404.
+8. Remove the bearer token and request the list or create a Fix; each returns 401.

@@ -5,6 +5,11 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 const express = require('express');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
+const Fix = require('./models/Fix');
+const Comment = require('./models/Comment');
+const authRoutes = require('./routes/authRoutes');
+const fixRoutes = require('./routes/fixRoutes');
+const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -23,18 +28,24 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.use((error, req, res, next) => {
-  console.error(error);
-  res.status(500).json({
-    success: false,
-    message: 'Internal server error.',
-  });
-});
+app.use('/api/auth', authRoutes);
+app.use('/api/fixes', fixRoutes);
+app.use(errorHandler);
 
-app.listen(port, () => {
-  console.log(`FixVault server listening on port ${port}.`);
+function startServer() {
+  app.listen(port, () => {
+    console.log(`FixVault server listening on port ${port}.`);
 
-  connectDB().catch((error) => {
-    console.error(`MongoDB connection failed: ${error.message}`);
+    connectDB()
+      .then(() => Promise.all([Fix.createIndexes(), Comment.createIndexes()]))
+      .catch((error) => {
+        console.error(`MongoDB connection failed: ${error.message}`);
+      });
   });
-});
+}
+
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = app;

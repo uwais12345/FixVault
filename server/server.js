@@ -6,6 +6,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const Fix = require('./models/Fix');
+const Comment = require('./models/Comment');
 const authRoutes = require('./routes/authRoutes');
 const fixRoutes = require('./routes/fixRoutes');
 const errorHandler = require('./middleware/errorHandler');
@@ -36,7 +37,7 @@ function startServer() {
     console.log(`FixVault server listening on port ${port}.`);
 
     connectDB()
-      .then(() => Fix.createIndexes())
+      .then(() => Promise.all([Fix.createIndexes(), Comment.createIndexes()]))
       .catch((error) => {
         console.error(`MongoDB connection failed: ${error.message}`);
       });

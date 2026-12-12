@@ -8,7 +8,12 @@ const {
   getFixById,
   updateFix,
   deleteFix,
+  toggleUpvote,
 } = require('../controllers/fixController');
+const {
+  createComment,
+  getComments,
+} = require('../controllers/commentController');
 
 const router = express.Router();
 const environments = ['dev', 'staging', 'prod'];
@@ -54,6 +59,7 @@ const createValidation = [
 
 const idValidation = param('id').isMongoId().withMessage('Fix ID must be a valid MongoDB ObjectId.');
 const maxSearchLength = 200;
+const maxCommentLength = 1000;
 const searchValidation = [
   query('q')
     .exists({ values: 'undefined' })
@@ -67,6 +73,20 @@ const searchValidation = [
     .withMessage('Search query cannot be empty.')
     .isLength({ max: maxSearchLength })
     .withMessage(`Search query must be ${maxSearchLength} characters or fewer.`),
+];
+const commentValidation = [
+  body('text')
+    .exists({ values: 'undefined' })
+    .withMessage('Comment text is required.')
+    .bail()
+    .isString()
+    .withMessage('Comment text must be text.')
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage('Comment text cannot be empty.')
+    .isLength({ max: maxCommentLength })
+    .withMessage(`Comment text must be ${maxCommentLength} characters or fewer.`),
 ];
 
 const updateValidation = [
@@ -105,5 +125,8 @@ router.get('/search', searchValidation, searchFixes);
 router.get('/:id', idValidation, getFixById);
 router.put('/:id', idValidation, updateValidation, updateFix);
 router.delete('/:id', idValidation, deleteFix);
+router.post('/:id/upvote', idValidation, toggleUpvote);
+router.post('/:id/comments', idValidation, commentValidation, createComment);
+router.get('/:id/comments', idValidation, getComments);
 
 module.exports = router;

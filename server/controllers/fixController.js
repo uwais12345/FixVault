@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { validationResult } = require('express-validator');
 const Fix = require('../models/Fix');
+const Comment = require('../models/Comment');
 
 const editableFields = [
   'title',
@@ -132,8 +133,68 @@ async function deleteFix(req, res) {
     return res.status(403).json({ success: false, message: 'You cannot modify this fix.' });
   }
 
-  await fix.deleteOne();
-  return res.status(200).json({ success: true, data: { id: fix._id.toString() } });
+  const deletedFix = await Fix.findOneAndDelete({
+    _id: fix._id,
+    author: req.auth.userId,
+  });
+  if (!deletedFix) {
+    return res.status(404).json({ success: false, message: 'Fix not found.' });
+  }
+
+  await Comment.deleteMany({ fix: deletedFix._id });
+  return res.status(200).json({ success: true, data: { id: deletedFix._id.toString() } });
+}
+
+async function toggleUpvote(req, res) {
+  if (validationFailed(req, res)) return;
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ success: false, message: 'Invalid fix ID.' });
+  }
+  if (!validId(req.auth?.userId)) {
+    return res.status(401).json({ success: false, message: 'Authentication required.' });
+  }
+
+  const userObjectId = new mongoose.Types.ObjectId(req.auth.userId);
+  const updatedFix = await Fix.findOneAndUpdate(
+    { _id: req.params.id },
+    [
+      {
+        $set: {
+          upvotes: {
+            $cond: [
+              { $in: [userObjectId, { $ifNull: ['$upvotes', []] }] },
+              {
+                $filter: {
+                  input: { $ifNull: ['$upvotes', []] },
+                  as: 'id',
+                  cond: { $ne: ['$$id', userObjectId] },
+                },
+              },
+              {
+                $setUnion: [{ $ifNull: ['$upvotes', []] }, [userObjectId]],
+              },
+            ],
+          },
+        },
+      },
+    ],
+    { returnDocument: 'after', updatePipeline: true },
+  );
+
+  if (!updatedFix) {
+    return res.status(404).json({ success: false, message: 'Fix not found.' });
+  }
+
+  const hasUpvoted = updatedFix.upvotes.some((id) => id.equals(userObjectId));
+
+  return res.status(200).json({
+    success: true,
+    data: {
+      fixId: updatedFix._id.toString(),
+      upvoteCount: updatedFix.upvotes.length,
+      hasUpvoted,
+    },
+  });
 }
 
 module.exports = {
@@ -143,4 +204,5 @@ module.exports = {
   getFixById,
   updateFix,
   deleteFix,
+  toggleUpvote,
 };

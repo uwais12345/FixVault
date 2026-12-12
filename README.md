@@ -184,3 +184,102 @@ When no documents match, the endpoint returns HTTP `200` with `{"success":true,"
 ### Phase 4 automated test results
 
 Ran `npm test` against MongoDB Atlas (`node --test server/tests/*.test.js`): **30 tests passed, 0 failed** (covering 10 authentication subtests in `server/tests/auth.test.js`, 9 Fix CRUD subtests in `server/tests/fixes.test.js`, and 8 search subtests in `server/tests/search.test.js`, plus the 3 top-level test blocks). Health check on temporary server startup also returned `200` (`{"success":true,"data":{"status":"ok","database":"connected"}}`).
+
+## Phase 5 comments and upvotes
+
+FixVault supports toggling upvotes on fixes and creating/reading chronological comments on saved fixes.
+
+### Comment model structure (`server/models/Comment.js`)
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `fix` | `ObjectId` (`ref: 'Fix'`) | Required; links the comment to its parent fix |
+| `user` | `ObjectId` (`ref: 'User'`) | Required; derived exclusively from the verified JWT |
+| `text` | `String` | Required, trimmed, 1–1000 characters (empty/whitespace-only rejected) |
+| `createdAt` | `Date` | Defaults to `Date.now` |
+
+`Comment` also defines a compound index `comment_fix_chronological_idx` on `{ fix: 1, createdAt: 1, _id: 1 }` (initialized automatically via `Comment.createIndexes()` during server startup without dropping existing indexes) so chronological comment queries per fix are fast and deterministic.
+
+### Interaction endpoints
+
+All endpoints require `Authorization: Bearer <JWT>` (missing, invalid, or expired tokens return HTTP `401`).
+
+| Method and path | Purpose | Success |
+| --- | --- | --- |
+| `POST /api/fixes/:id/upvote` | Toggle upvote for the authenticated user | `200` |
+| `POST /api/fixes/:id/comments` | Add a comment to a fix | `201` |
+| `GET /api/fixes/:id/comments` | List comments for a fix (oldest first) | `200` |
+
+#### Atomic upvote toggle (`POST /api/fixes/:id/upvote`)
+
+- Uses a single atomic `Fix.findOneAndUpdate` aggregation pipeline (`{ returnDocument: 'after', updatePipeline: true }` for Mongoose 9) with the authenticated `req.auth.userId` converted to a MongoDB `ObjectId`.
+- If the user's `ObjectId` is not in `upvotes`, `$setUnion` adds it once; if it is already present, `$filter` removes it.
+- Because the check and array update execute inside one atomic MongoDB document update, concurrent votes from different users cannot overwrite each other and duplicate user IDs cannot enter `upvotes`.
+
+Example response (`200 OK`):
+
+```json
+{
+  "success": true,
+  "data": {
+    "fixId": "691234567890abcdef123456",
+    "upvoteCount": 1,
+    "hasUpvoted": true
+  }
+}
+```
+
+#### Comments (`POST` & `GET /api/fixes/:id/comments`)
+
+- **Validation:** `text` is validated as a string *before* trimming (`exists` -> `isString` with `.bail()` -> `trim` -> `notEmpty` -> max `1000` chars). Missing, empty, whitespace-only, non-string, or >1000-character values return `400`. Invalid `:id` returns `400`; nonexistent parent fix returns `404`.
+- **Privacy:** Comment responses populate only `user` `_id` and `name` (`populate('user', 'name')`); `email` and `passwordHash` are never exposed. Client-supplied `user` or `fix` fields in the request body are ignored.
+- **Ordering:** `GET /api/fixes/:id/comments` sorts by `{ createdAt: 1, _id: 1 }` (oldest first, deterministic tie-breaking) and returns `[]` when a fix has no comments.
+
+Example `POST /api/fixes/:id/comments` request:
+
+```json
+{
+  "text": "This solution worked for my React application."
+}
+```
+
+Example `201 Created` response:
+
+```json
+{
+  "success": true,
+  "data": {
+    "comment": {
+      "_id": "691234567890abcdef999999",
+      "fix": "691234567890abcdef123456",
+      "user": {
+        "_id": "691234567890abcdef000001",
+        "name": "Ada Example"
+      },
+      "text": "This solution worked for my React application.",
+      "createdAt": "2026-12-12T21:45:00.000Z"
+    }
+  }
+}
+```
+
+### Comment lifecycle cleanup & non-transactional limitations
+
+- Deleting a fix (`DELETE /api/fixes/:id`) preserves author-only authorization (`403` for non-authors), deletes the parent fix atomically with `Fix.findOneAndDelete({ _id: fix._id, author: req.auth.userId })` (returning `404` if it returns `null`), and then deletes only that fix's comments with `Comment.deleteMany({ fix: deletedFix._id })`.
+- After saving a new comment, `createComment` rechecks `Fix.exists({ _id: req.params.id })`. If the parent fix was concurrently deleted, it removes only that newly created comment and returns `404`.
+- **Limitation (non-transactional):** Because multi-document ACID transactions are not used in Phase 5, an unexpected process crash or database disconnect occurring *between* `Fix.findOneAndDelete` and `Comment.deleteMany` would leave orphaned comments rather than rolling back automatically.
+
+### Postman interaction checks
+
+1. Set Authorization to **Bearer Token** using a valid login JWT, and create a fix via `POST /api/fixes` (copy its `_id`).
+2. Send `POST /api/fixes/<id>/upvote`; expect `200` with `upvoteCount: 1` and `hasUpvoted: true`.
+3. Send `POST /api/fixes/<id>/upvote` again as the same user; expect `200` with `upvoteCount: 0` and `hasUpvoted: false`.
+4. Send `POST /api/fixes/<id>/comments` with `{"text":"This solution worked for my React application."}`; expect `201` with `comment.user` containing only `_id` and `name`.
+5. Try missing/empty/whitespace/non-string/`>1000`-char comment text; expect `400`.
+6. Send `GET /api/fixes/<id>/comments`; expect `200` with chronological comments. Try a fix with no comments; expect `200` and `comments: []`.
+7. Remove the Bearer token and call `POST /api/fixes/<id>/upvote` or `POST/GET /api/fixes/<id>/comments`; expect `401`.
+8. Delete the fix as its author (`DELETE /api/fixes/<id>`); expect `200`, and subsequent `GET/POST /api/fixes/<id>/comments` should return `404`.
+
+### Phase 5 automated test results
+
+Ran `npm test` against MongoDB Atlas (`node --test server/tests/*.test.js`): **42 tests passed, 0 failed** across 4 test suites (10 authentication subtests in `server/tests/auth.test.js`, 9 Fix CRUD subtests in `server/tests/fixes.test.js`, 11 upvote/comment/cleanup subtests in `server/tests/interactions.test.js`, and 8 search subtests in `server/tests/search.test.js`, plus the 4 top-level suite blocks). Temporary server health check on port `5056` returned `200` (`{"success":true,"data":{"status":"ok","database":"connected"}}`).

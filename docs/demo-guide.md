@@ -21,11 +21,12 @@ This guide supports a 3–5 minute live demonstration of FixVault using **synthe
 
 ## 3. Prerequisites before starting the live demo
 
-Ensure both servers are running locally in separate PowerShell terminals:
+You can demonstrate the **deployed application** directly at **https://fixvault.vercel.app** (proxying `/api/*` to `https://fixvault-backend.onrender.com`, monitored by UptimeRobot), **or** run locally in two separate PowerShell terminals:
 
-- Terminal 1 (Backend on port `5000`): `npm run dev` (`GET http://localhost:5000/api/health` returns `200` and `"database": "connected"`)
-- Terminal 2 (Frontend on port `5173`): `npm --prefix client run dev`
-- Open `http://localhost:5173` in Chrome (optionally open a second Incognito window for the second synthetic developer account).
+- **Deployed health check:** `GET https://fixvault-backend.onrender.com/api/health` and `GET https://fixvault.vercel.app/api/health`
+- **Local Terminal 1 (Backend on port `5000`):** `npm run dev` (`GET http://localhost:5000/api/health` returns `200` and `"database": "connected"`)
+- **Local Terminal 2 (Frontend on port `5173`):** `npm --prefix client run dev`
+- Open `https://fixvault.vercel.app` (or `http://localhost:5173` locally) in Chrome (optionally open a second Incognito window for the second synthetic developer account).
 
 Synthetic demo accounts for walkthroughs:
 - **Developer A (Author):** Name `Alex Rivera`, Email `alex.demo@example.com`, Password `<choose a temporary 10+ char demo password>`
@@ -99,11 +100,11 @@ Synthetic demo accounts for walkthroughs:
 
 ## 6. Verified testing & quality baseline
 
-- **Frontend unit/component tests (`npm --prefix client test`):** `46` passed, `0` failed, `0` skipped (`6` Vitest suites using `jsdom` and mocked APIs).
-- **Backend integration tests (`npm test`):** `49` reported passes (`44` subtests across 5 suites + `5` suite blocks) against MongoDB Atlas.
-- **Live proxy API walkthrough:** Baseline walkthrough exercised all `14` REST endpoints across Developer A and Developer B through Vite proxy + Express + Atlas; isolated fresh-clone smoke test ran `14` HTTP requests across `13` unique endpoints (`GET /api/fixes` verified separately in baseline walkthrough & `fixes.test.js`).
-- **User-performed manual Chrome checks:** `21/21` passed (no Playwright or Puppeteer automated browser E2E suite).
-- **Code quality & audits:** ESLint `0` errors / `0` warnings; `vite build` passed with `0` chunk-size warnings; `npm audit --omit=dev`, `server`, and `client` audits `0` vulnerabilities (root full audit notes `2` moderate dev-only `minimatch@10.2.6` advisories via `nodemon@3.1.14`).
+- **Backend integration & production hardening tests (`npm test`):** `58` passed, `0` failed, `0` skipped (`44` Phase 2–6 subtests + `8` Phase 9 hardening subtests + `6` suite blocks) against MongoDB Atlas.
+- **Frontend unit/component tests (`npm --prefix client test`):** `47` passed, `0` failed, `0` skipped (`6` Vitest suites using `jsdom` and mocked APIs).
+- **Live proxy API walkthroughs:** Baseline walkthrough exercised all `14` REST endpoints across Developer A and Developer B; isolated fresh-clone smoke test ran `14` HTTP requests across `13` unique endpoints (`GET /api/fixes` verified separately); live Render/Vercel proxy health (`200`) and unauthenticated `/api/auth/me` & `/api/fixes` (`401`) verified.
+- **User-performed manual Chrome checks:** `21/21` local checks and `23/23` live production checks passed against `https://fixvault.vercel.app` (no Playwright or Puppeteer automated browser E2E suite).
+- **Code quality & audits:** ESLint `0` errors / `0` warnings; `vite build` passed with `0` chunk-size warnings; `npm audit --omit=dev`, `server`, and `client` audits `0` vulnerabilities (root full audit retains `2` moderate dev-only `minimatch@10.2.6` advisories via `nodemon@3.1.14`).
 
 ---
 
@@ -111,13 +112,13 @@ Synthetic demo accounts for walkthroughs:
 
 - **Phases 1–3:** Built with **Code0** (`643141d` Express/Mongo foundation, `6d74d1b` JWT auth, `aa6bde4` Fix CRUD & authorization; Phase 3 final commit completed manually after Code0 quota exhaustion; historical `.code0/tasks/*.md` files preserved untouched).
 - **Phases 4–7:** Built with **Antigravity** (`31bafd5` `$text` search, `8807b75` comments & atomic upvotes, `efb9442` dashboard aggregations, `12bf22e` React frontend).
-- **Phase 8:** Verified, synchronized on `main` (`7634ff8`), and documented with **Antigravity**.
+- **Phases 8–9:** Verified, documented, hardened (`helmet`, `express-rate-limit`, `TRUST_PROXY_HOPS` disabled default, `VITE_API_TIMEOUT_MS`), integrated with Vercel (`client/vercel.json`) and Render (`https://fixvault-backend.onrender.com`), and merged into `main` with **Antigravity**.
 
 ---
 
 ## 8. Known limitations & future improvements
 
-- **Current limitations:** `localStorage` JWT storage; 1-hour JWT lifetime without refresh tokens or server-side revocation; `bcrypt` 72-byte UTF-8 truncation vs 72-character check; local Vite `/api` proxy only (no split-origin CORS setup yet); client-side filtering/pagination over loaded fixes; token-based MongoDB `$text` matching; sequential (non-transactional) comment cleanup; non-snapshot `Promise.all` dashboard queries; mocked Vitest + manual Chrome verification rather than automated browser E2E.
+- **Current limitations:** `localStorage` JWT storage; 1-hour JWT lifetime without refresh tokens or server-side revocation; `bcrypt` 72-byte UTF-8 truncation vs 72-character check; Vercel same-origin `/api` rewrites only (no split-origin CORS setup); free-tier cold starts & usage limits (Render/Vercel/Atlas); shared development/deployed database; conservative `TRUST_PROXY_HOPS=0` & in-memory rate limiting (resets on restart and may group shared proxy IPs); client-side filtering/pagination over loaded fixes; token-based MongoDB `$text` matching; sequential (non-transactional) comment cleanup; non-snapshot `Promise.all` dashboard queries; mocked Vitest + manual Chrome verification rather than automated browser E2E.
 - **Future improvements (not yet implemented):** `HttpOnly` cookie sessions with refresh rotation, server-side pagination/filters, Express origin-restricted CORS or same-origin deployment bundle, MongoDB transactions for deletion cascades, comment edit/delete, and Playwright CI browser tests.
 
 ---

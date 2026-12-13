@@ -2,6 +2,10 @@
 
 **Fix it once, never debug it twice.**
 
+- **Live Application:** https://fixvault.vercel.app
+- **Backend Health Endpoint:** https://fixvault-backend.onrender.com/api/health
+- **Frontend Proxy Health:** https://fixvault.vercel.app/api/health
+
 A full-stack MERN developer knowledge base for recording solved bug fixes, searching past error messages, upvoting helpful solutions, discussing fixes through comments, and monitoring team knowledge metrics.
 
 ---
@@ -119,10 +123,15 @@ flowchart LR
   Models --> Atlas["MongoDB Atlas"]
 ```
 
-### Request and security flow
+### Request, proxy, and production deployment architecture
 
-- **Frontend proxy & client:** In local development (`vite`) and preview (`vite preview`), [client/vite.config.js](client/vite.config.js) loads `VITE_PROXY_TARGET` (default `http://localhost:5000`) and forwards `/api/*` requests directly to Express without separate-origin CORS configuration. [client/src/api/apiClient.js](client/src/api/apiClient.js) attaches `Authorization: Bearer <token>` from `localStorage` (`fixvault_token`) on protected routes, normalizes HTTP/network errors, and guards against stale `401` overwrites using `AbortController` and a session epoch reference in [client/src/context/AuthContext.jsx](client/src/context/AuthContext.jsx).
-- **Backend API & middleware:** [server/server.js](server/server.js) mounts `/api/health`, `/api/auth`, `/api/fixes`, `/api/stats`, and [server/middleware/errorHandler.js](server/middleware/errorHandler.js). Protected routes pass through [server/middleware/authenticate.js](server/middleware/authenticate.js), which verifies the 1-hour HMAC JWT signature and attaches `req.auth.userId`. On startup, `connectDB()` runs followed by additive `Promise.all([Fix.createIndexes(), Comment.createIndexes()])`.
+- **Production cloud topology (Vercel + Render + MongoDB Atlas + UptimeRobot):**
+  - **Frontend (`client/` -> Vercel Hobby):** Hosted at `https://fixvault.vercel.app` (Root Directory: `client`, Build: `npm run build`, Output: `dist`). [client/vercel.json](client/vercel.json) defines same-origin `/api/(.*)` rewrites to `https://fixvault-backend.onrender.com/api/$1` ahead of the `/(.*)` -> `/index.html` React Router SPA fallback. Static assets remain served directly, `Authorization: Bearer` headers pass through unchanged, and duplicate `/api` prefixes are avoided while keeping `VITE_API_BASE_URL=/api`.
+  - **Backend (Repository root -> Render Free):** Hosted at `https://fixvault-backend.onrender.com` (Root Directory: `.`, Build: `npm ci --omit=dev && npm --prefix server ci --omit=dev`, Start: `npm start` running `node server/server.js`, Health Check: `/api/health`).
+  - **Database (MongoDB Atlas):** Connected via Mongoose on startup with additive index creation (`Promise.all([Fix.createIndexes(), Comment.createIndexes()])`).
+  - **Monitoring (UptimeRobot):** Pings `https://fixvault-backend.onrender.com/api/health` at 5-minute intervals (`Up` status verified).
+- **Local development proxy & Axios client:** In local `vite` and `vite preview`, [client/vite.config.js](client/vite.config.js) forwards `/api/*` to `VITE_PROXY_TARGET` (default `http://localhost:5000`). [client/src/api/apiClient.js](client/src/api/apiClient.js) defaults request timeout to `10000` ms in local dev and `75000` ms in production builds (configurable via `VITE_API_TIMEOUT_MS`), attaches `Authorization: Bearer <token>` on protected routes, and guards against stale `401` overwrites using `AbortController` and a session epoch ref in [client/src/context/AuthContext.jsx](client/src/context/AuthContext.jsx).
+- **Backend API & security hardening:** [server/server.js](server/server.js) applies `helmet()`, disables `x-powered-by`, enforces `express.json({ limit: '100kb' })`, validates production `MONGODB_URI` & `JWT_SECRET` on startup via [server/config/production.js](server/config/production.js), mounts auth rate limiters on `/api/auth/register` and `/api/auth/login`, checks JWTs in [server/middleware/authenticate.js](server/middleware/authenticate.js), and handles `400`/`413`/`500` errors cleanly in [server/middleware/errorHandler.js](server/middleware/errorHandler.js).
 
 ---
 
@@ -141,6 +150,8 @@ FixVault separates root/backend Express runtime dependencies (`package.json`), s
 | `bcrypt` | `server/package.json` | `^6.0.0` | `6.0.0` | Password hashing & comparison |
 | `jsonwebtoken` | `server/package.json` | `^9.0.3` | `9.0.3` | Signing & verifying 1-hour JWTs |
 | `express-validator` | `server/package.json` | `^7.3.2` | `7.3.2` | Request body, param, and query validation |
+| `helmet` | `server/package.json` | `^9.0.0` | `9.0.0` | HTTP security headers (`x-content-type-options`, etc.) |
+| `express-rate-limit` | `server/package.json` | `^8.7.6` | `8.7.6` | In-memory rate limiting for login & registration |
 
 ### Frontend dependencies (`client/package.json`)
 
@@ -257,20 +268,23 @@ npm --prefix client run build
 
 ## 10. Environment variables
 
-### Backend (`server/.env`)
+### Backend (`server/.env` / Render environment variables)
 
 | Variable | Template value (`server/.env.example`) | Purpose |
 | --- | --- | --- |
-| `PORT` | `5000` | Express server port |
-| `MONGODB_URI` | `mongodb+srv://<username>:<password>@<cluster-url>/fixvault?retryWrites=true&w=majority` | MongoDB Atlas connection URI (never commit) |
-| `JWT_SECRET` | `replace_with_a_long_random_secret` | Secret key used by `jsonwebtoken` to sign/verify tokens (never commit) |
+| `PORT` | `5000` | Express server port (injected dynamically by Render) |
+| `MONGODB_URI` | `mongodb+srv://<username>:<password>@<cluster-url>/fixvault?retryWrites=true&w=majority` | MongoDB Atlas connection URI (never commit real values) |
+| `JWT_SECRET` | `replace_with_a_long_random_secret` | 32+ char secret key used by `jsonwebtoken` to sign/verify tokens (never commit) |
+| `NODE_ENV` | `production` (optional locally) | Enables startup secret/URI validation and concise production error logging |
+| `TRUST_PROXY_HOPS` | `0` (disabled by default) | Conservative default; keep `0` unless verified proxy forwarding requires finite hops (`1–5`) |
 
-### Frontend (`client/.env`, optional)
+### Frontend (`client/.env` / Vercel environment variables)
 
 | Variable | Default (`client/.env.example`) | Purpose |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | `/api` | Axios base URL for API requests |
-| `VITE_PROXY_TARGET` | `http://localhost:5000` | Target backend URL used by Vite dev & preview `/api` proxy |
+| `VITE_API_BASE_URL` | `/api` | Axios base URL matching local Vite proxy and Vercel `/api/(.*)` rewrite |
+| `VITE_PROXY_TARGET` | `http://localhost:5000` | Target backend URL used by local Vite dev & preview `/api` proxy |
+| `VITE_API_TIMEOUT_MS` | Empty (`10000` dev / `75000` prod) | Optional Axios timeout override (`1000–180000` ms) to accommodate Render cold starts |
 
 > **Warning:** Never store `MONGODB_URI`, `JWT_SECRET`, or private API secrets in any `VITE_*` variable—Vite embeds `VITE_*` values into client browser JavaScript bundles.
 
@@ -281,17 +295,20 @@ npm --prefix client run build
 ```text
 FixVault/
 ├── .gitignore                        # Excludes node_modules/, .env, .env.*, dist/, coverage/, preserving !.env.example
-├── package.json                      # Root scripts (dev, test) & Express/Mongoose/dotenv dependencies
+├── package.json                      # Root scripts (start, dev, test), engines & Express/Mongoose/dotenv dependencies
 ├── package-lock.json
 ├── README.md
 ├── docs/
-│   └── demo-guide.md                 # Structured 3-5 minute demo script & interview walkthrough
+│   ├── demo-guide.md                 # Structured 3-5 minute demo script & interview walkthrough
+│   └── screenshots/                  # 8 captured application screenshots
 ├── server/
 │   ├── .env.example                  # Backend environment template
-│   ├── package.json                  # Server dependencies (bcrypt, express-validator, jsonwebtoken)
+│   ├── package.json                  # Server dependencies (bcrypt, express-rate-limit, express-validator, helmet, jsonwebtoken)
 │   ├── package-lock.json
-│   ├── server.js                     # Express app, /api/health, route mounts, index initialization
-│   ├── config/db.js                  # Mongoose connection helper
+│   ├── server.js                     # Express app, Helmet, 100kb limit, /api/health, route mounts, index initialization
+│   ├── config/
+│   │   ├── db.js                     # Mongoose connection helper
+│   │   └── production.js             # Production env validation, trust proxy parser & auth rate-limiter factory
 │   ├── controllers/
 │   │   ├── authController.js         # register, login, getMe
 │   │   ├── fixController.js          # CRUD, searchFixes, atomic toggleUpvote
@@ -299,7 +316,7 @@ FixVault/
 │   │   └── statsController.js        # getStats (Promise.all + $facet/$lookup aggregations)
 │   ├── middleware/
 │   │   ├── authenticate.js           # Bearer JWT verification
-│   │   └── errorHandler.js           # Centralized JSON error responses
+│   │   └── errorHandler.js           # Centralized JSON error responses (400/413/500)
 │   ├── models/
 │   │   ├── User.js
 │   │   ├── Fix.js
@@ -308,9 +325,10 @@ FixVault/
 │   │   ├── authRoutes.js
 │   │   ├── fixRoutes.js
 │   │   └── statsRoutes.js
-│   └── tests/                        # Node --test integration suites (auth, fixes, interactions, search, stats)
+│   └── tests/                        # Node --test integration & production hardening suites
 └── client/
     ├── .env.example                  # Public VITE_ defaults
+    ├── vercel.json                   # Same-origin /api/(.*) rewrite to Render + React Router SPA fallback
     ├── eslint.config.js
     ├── index.html
     ├── package.json                  # Frontend scripts (dev, build, lint, test, preview) & UI dependencies
@@ -420,7 +438,15 @@ All endpoints return consistent JSON (`{ success: true, data: ... }` or `{ succe
 
 Each verification layer below is reported distinctly by scope:
 
-### Baseline verification (committed `main` at `7634ff8`)
+### Production release verification (`feature/production-deployment` -> `main`)
+
+- **Backend tests (`npm test`):** **58 passed, 0 failed, 0 skipped** (44 Phase 2–6 integration subtests + 8 Phase 9 security/hardening tests in [server/tests/production.test.js](server/tests/production.test.js) covering `validateProductionConfig`, `resolveTrustProxy`, Helmet headers, `400` malformed JSON, `413` >100kb payloads, and `429` auth rate limiting + 6 suite blocks).
+- **Frontend unit/component tests (`npm --prefix client test`, mocked APIs in `jsdom`):** **47 passed, 0 failed, 0 skipped** across 6 Vitest suites (including `VITE_API_TIMEOUT_MS` resolution and cold-start error normalization in [client/src/test/apiClient.test.js](client/src/test/apiClient.test.js)).
+- **Lint & production build (`client/`):** ESLint **0 errors, 0 warnings**; `vite build` **Passed** (`2115` modules transformed, **0 chunk-size warnings**).
+- **Dependency audits:** `npm audit --omit=dev` (production dependencies), `npm --prefix server audit`, and `npm --prefix client audit` all returned **0 vulnerabilities** (`exit 0`). Full root `npm audit` retains the **2 moderate dev-only advisories** (`GHSA-g3hv-75wg-m249`, `GHSA-c859-jr93-m5j4`) in `minimatch@10.2.6` via `nodemon@3.1.14` (excluded in Render's `--omit=dev` install).
+- **Live endpoints & manual browser testing (`23/23` checks reported passed by the project owner):** Verified manually against `https://fixvault.vercel.app` and `https://fixvault-backend.onrender.com` (distinct from automated browser E2E testing). Both `https://fixvault-backend.onrender.com/api/health` and `https://fixvault.vercel.app/api/health` return `200` (`database: "connected"`), unauthenticated `GET /api/auth/me` and `GET /api/fixes` via the Vercel proxy return `401`, and UptimeRobot 5-minute monitoring reports `Up`.
+
+### Baseline verification (earlier `main` snapshot at `7634ff8`)
 
 1. **Mocked frontend unit/component tests (`npm --prefix client test`, Vitest + jsdom):**
    - **46 passed, 0 failed, 0 skipped** across 6 suites (`apiClient.test.js`: 4, `auth.test.jsx`: 12, `dashboard.test.jsx`: 5, `exploreFixes.test.jsx`: 7, `fixManagement.test.jsx`: 11, `communityInteractions.test.jsx`: 7). These tests use mocked API modules and `jsdom`, not a real browser.
@@ -479,7 +505,7 @@ FixVault was built phase-by-phase on dedicated feature branches (`code0/c-users-
 ### Subsequent Antigravity assistance and manual verification (Phases 4–8)
 
 - **Phases 4–7 (Antigravity):** Implemented MongoDB `$text` search (`31bafd5`), comments and atomic upvotes (`8807b75`), dashboard aggregations (`efb9442`), and the Vite + React frontend (`12bf22e`), merged into `main` via PR #2 (`949cec7`) and PR #3 (`7634ff8`). Automated checks executed by Antigravity cover `46` mocked Vitest unit/component tests in `jsdom` and `49` backend `node --test` passes against MongoDB Atlas; separately, the developer independently executed **21 manual Chrome workflow checks** and captured the 8 approved screenshots in `docs/screenshots/`.
-- **Phase 8 (Antigravity):** Clean-clone `npm ci` verification, 3-package dependency audits (`0` production vulnerabilities via `npm audit --omit=dev`; `2` moderate dev-only `minimatch` advisories via root `nodemon`), `14` HTTP requests covering `13` unique endpoints in the isolated fresh-clone smoke test (`GET /api/fixes` was verified separately in the baseline Developer A/B/A walkthrough, backend `fixes.test.js`, and manual Chrome checks), and final documentation (`8c7b9f5`).
+- **Phases 8–9 (Antigravity):** Clean-clone `npm ci` verification, 3-package dependency audits (`0` production vulnerabilities via `npm audit --omit=dev`; `2` moderate dev-only `minimatch` advisories via root `nodemon`), `14` HTTP requests covering `13` unique endpoints in the isolated fresh-clone smoke test (`GET /api/fixes` verified separately), documentation (`8c7b9f5`, `c14d23a`), and Phase 9 production hardening + Vercel/Render integration (`e8f2530`, `aefe9c4`).
 
 ---
 
@@ -499,13 +525,15 @@ FixVault was built phase-by-phase on dedicated feature branches (`code0/c-users-
 1. **`localStorage` JWT storage:** Storing `fixvault_token` in `localStorage` exposes tokens if an XSS vulnerability were introduced (`HttpOnly` cookies would improve defense-in-depth).
 2. **One-hour JWT lifetime without revocation or refresh tokens:** Tokens expire after 1 hour; local logout clears client storage without invalidating an issued JWT on the server.
 3. **`bcrypt` 72-byte UTF-8 handling:** Backend validation checks `8–72` characters while `bcrypt` silently truncates inputs exceeding 72 UTF-8 bytes.
-4. **Vite `/api` proxy without separate-origin CORS:** Local development/preview uses `vite.config.js` proxying `/api`; no Express `cors` middleware is configured.
-5. **Separate-origin production deployment not configured:** Hosting frontend static files separately (e.g., Vercel + Render) requires adding origin-restricted CORS on Express, SPA fallback rewrites on the host, and explicit `VITE_API_BASE_URL` configuration.
-6. **Client-side filtering and pagination:** `GET /api/fixes` returns all documents; `ExploreFixes` filters/sorts, `MyFixes`, and `Profile` contribution totals operate client-side.
-7. **Token-based MongoDB text search:** `$text` performs stemmed word matching and ignores English stop words, rather than matching arbitrary substrings or semantic similarity.
-8. **Non-transactional comment cleanup:** `DELETE /api/fixes/:id` deletes parent fix and child comments sequentially without a multi-document ACID transaction.
-9. **Non-snapshot dashboard statistics:** `GET /api/stats` runs three concurrent `Promise.all` queries rather than one point-in-time snapshot transaction.
-10. **No automated browser E2E test suite:** Frontend tests run in `jsdom` with mocked APIs; live browser verification relies on the 21 manual Chrome checks rather than Playwright or Puppeteer.
+4. **Vercel `/api` rewrites vs local Vite proxy:** Production uses Vercel same-origin `/api/(.*)` rewrites in [client/vercel.json](client/vercel.json), while local development/preview uses [client/vite.config.js](client/vite.config.js). Direct cross-origin browser access to Render without Vercel rewrites is not enabled (no Express `cors` middleware).
+5. **Free hosting limits & cold starts:** Hosted on Vercel Hobby, Render Free, and MongoDB Atlas free tier subject to monthly usage quotas. Render Free sleeps after inactivity (causing 30–60s cold starts if idle, partially mitigated by 5-minute UptimeRobot `/api/health` pings and a `75000` ms production Axios timeout).
+6. **Shared development & deployed database:** The live Render deployment currently reuses the existing MongoDB Atlas cluster database rather than an isolated `fixvault_prod` database.
+7. **Trust proxy & in-memory rate limiting:** `TRUST_PROXY_HOPS` defaults to disabled (`0`) until Render/Vercel header forwarding is verified; in-memory `express-rate-limit` counters reset on process restart, are single-instance only, and may group requests behind shared proxy IP addresses when `trust proxy` is disabled.
+8. **Client-side filtering and pagination:** `GET /api/fixes` returns all documents; `ExploreFixes` filters/sorts, `MyFixes`, and `Profile` contribution totals operate client-side.
+9. **Token-based MongoDB text search:** `$text` performs stemmed word matching and ignores English stop words, rather than matching arbitrary substrings or semantic similarity.
+10. **Non-transactional comment cleanup:** `DELETE /api/fixes/:id` deletes parent fix and child comments sequentially without a multi-document ACID transaction.
+11. **Non-snapshot dashboard statistics:** `GET /api/stats` runs three concurrent `Promise.all` queries rather than one point-in-time snapshot transaction.
+12. **No automated browser E2E test suite:** Frontend tests run in `jsdom` with mocked APIs; live verification relies on the 21 local and 23 deployed manual Chrome checks rather than Playwright or Puppeteer.
 
 ---
 

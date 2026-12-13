@@ -1,12 +1,26 @@
 const express = require('express');
 const { body } = require('express-validator');
 const authenticate = require('../middleware/authenticate');
+const { createAuthRateLimiter } = require('../config/production');
 const { register, login, getMe } = require('../controllers/authController');
 
 const router = express.Router();
 
+const registerLimiter = createAuthRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Too many registration attempts. Please try again later.',
+});
+
+const loginLimiter = createAuthRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: 'Too many login attempts. Please try again later.',
+});
+
 router.post(
   '/register',
+  registerLimiter,
   [
     body('name')
       .isString()
@@ -31,6 +45,7 @@ router.post(
 
 router.post(
   '/login',
+  loginLimiter,
   [
     body('email')
       .isEmail()

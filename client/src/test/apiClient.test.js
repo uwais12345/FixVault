@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import apiClient, { setUnauthorizedHandler } from '../api/apiClient';
+import apiClient, {
+  resolveApiTimeoutMs,
+  setUnauthorizedHandler,
+} from '../api/apiClient';
 import { TOKEN_STORAGE_KEY } from '../utils/authHelpers';
 
 describe('apiClient interceptors (mocked Axios adapter)', () => {
@@ -106,6 +109,29 @@ describe('apiClient interceptors (mocked Axios adapter)', () => {
     await expect(apiClient.get('/auth/me')).rejects.toMatchObject({
       status: 0,
       isNetworkError: true,
+    });
+  });
+
+  it('resolves configurable VITE_API_TIMEOUT_MS safely and formats cold-start timeouts', async () => {
+    expect(resolveApiTimeoutMs(undefined, false)).toBe(10000);
+    expect(resolveApiTimeoutMs(undefined, true)).toBe(75000);
+    expect(resolveApiTimeoutMs('60000', false)).toBe(60000);
+    expect(resolveApiTimeoutMs('90000', true)).toBe(90000);
+    expect(resolveApiTimeoutMs('invalid', false)).toBe(10000);
+    expect(resolveApiTimeoutMs('500', true)).toBe(75000);
+    expect(resolveApiTimeoutMs('250000', true)).toBe(75000);
+
+    apiClient.defaults.adapter = async (config) => {
+      const error = new Error('timeout of 75000ms exceeded');
+      error.code = 'ECONNABORTED';
+      error.config = config;
+      throw error;
+    };
+
+    await expect(apiClient.get('/stats')).rejects.toMatchObject({
+      status: 0,
+      isNetworkError: true,
+      message: expect.stringMatching(/timed out.*waking up/i),
     });
   });
 });

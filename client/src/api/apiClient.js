@@ -21,6 +21,28 @@ function isPublicAuthRequest(url = '') {
   );
 }
 
+export function resolveApiTimeoutMs(
+  rawValue = import.meta.env.VITE_API_TIMEOUT_MS,
+  isProd = import.meta.env.PROD,
+) {
+  const defaultTimeout = isProd ? 75000 : 10000;
+  if (rawValue === undefined || rawValue === null) {
+    return defaultTimeout;
+  }
+
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) {
+    return defaultTimeout;
+  }
+
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < 1000 || parsed > 180000) {
+    return defaultTimeout;
+  }
+
+  return parsed;
+}
+
 export function normalizeApiError(error) {
   if (axios.isCancel(error) || error?.code === 'ERR_CANCELED') {
     return {
@@ -33,9 +55,12 @@ export function normalizeApiError(error) {
   }
 
   if (!error?.response) {
+    const isTimeout = error?.code === 'ECONNABORTED' || /timeout/i.test(error?.message || '');
     return {
       status: 0,
-      message: 'Unable to reach the FixVault server. Check your connection and try again.',
+      message: isTimeout
+        ? 'The request timed out while waiting for the FixVault server. If the backend is waking up from idle sleep, please wait a few seconds and try again.'
+        : 'Unable to reach the FixVault server. Check your connection and try again.',
       fieldErrors: {},
       isNetworkError: true,
       isCanceled: false,
@@ -72,7 +97,7 @@ export function normalizeApiError(error) {
 
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
-  timeout: 10000,
+  timeout: resolveApiTimeoutMs(),
   headers: {
     'Content-Type': 'application/json',
   },

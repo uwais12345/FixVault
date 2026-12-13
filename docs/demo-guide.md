@@ -21,12 +21,11 @@ This guide supports a 3–5 minute live demonstration of FixVault using **synthe
 
 ## 3. Prerequisites before starting the live demo
 
-You can demonstrate the **deployed application** directly at **https://fixvault.vercel.app** (proxying `/api/*` to `https://fixvault-backend.onrender.com`, monitored by UptimeRobot), **or** run locally in two separate PowerShell terminals:
+Use the live deployed application at **https://fixvault.vercel.app** (routing `/api/*` via Vercel rewrites to `https://fixvault-backend.onrender.com`, monitored every 5 minutes by UptimeRobot).
 
-- **Deployed health check:** `GET https://fixvault-backend.onrender.com/api/health` and `GET https://fixvault.vercel.app/api/health`
-- **Local Terminal 1 (Backend on port `5000`):** `npm run dev` (`GET http://localhost:5000/api/health` returns `200` and `"database": "connected"`)
-- **Local Terminal 2 (Frontend on port `5173`):** `npm --prefix client run dev`
-- Open `https://fixvault.vercel.app` (or `http://localhost:5173` locally) in Chrome (optionally open a second Incognito window for the second synthetic developer account).
+- **Live health checks:** `GET https://fixvault.vercel.app/api/health` and `GET https://fixvault-backend.onrender.com/api/health` (`200`, `"database": "connected"`).
+- **Optional local fallback:** Run `npm run dev` (port `5000`) and `npm --prefix client run dev` (port `5173`) in separate PowerShell terminals to demo at `http://localhost:5173`.
+- Open **https://fixvault.vercel.app** in Chrome (optionally open a second Incognito window for the second synthetic developer account).
 
 Synthetic demo accounts for walkthroughs:
 - **Developer A (Author):** Name `Alex Rivera`, Email `alex.demo@example.com`, Password `<choose a temporary 10+ char demo password>`
@@ -38,7 +37,7 @@ Synthetic demo accounts for walkthroughs:
 
 ### Step 1 — Protected routing, registration & login (~45s)
 
-1. Navigate directly to `http://localhost:5173/dashboard` while logged out -> highlight immediate redirect to `/login` (`ProtectedRoute`).
+1. Navigate directly to `https://fixvault.vercel.app/dashboard` while logged out -> highlight immediate redirect to `/login` (`ProtectedRoute`).
 2. Click **Create an account** (`/register`) and register **Developer A** (`alex.demo@example.com`).
    - *Talking point:* Registration validates input (`express-validator`), hashes the password with `bcrypt`, stores the user without returning a JWT, and redirects cleanly to `/login` with a confirmation notice.
 3. Log in with Developer A's credentials -> lands on `/dashboard`.
@@ -108,11 +107,10 @@ Synthetic demo accounts for walkthroughs:
 
 ---
 
-## 7. Honest development-tool attribution
+## 7. AI-assisted development workflow
 
-- **Phases 1–3:** Built with **Code0** (`643141d` Express/Mongo foundation, `6d74d1b` JWT auth, `aa6bde4` Fix CRUD & authorization; Phase 3 final commit completed manually after Code0 quota exhaustion; historical `.code0/tasks/*.md` files preserved untouched).
-- **Phases 4–7:** Built with **Antigravity** (`31bafd5` `$text` search, `8807b75` comments & atomic upvotes, `efb9442` dashboard aggregations, `12bf22e` React frontend).
-- **Phases 8–9:** Verified, documented, hardened (`helmet`, `express-rate-limit`, `TRUST_PROXY_HOPS` disabled default, `VITE_API_TIMEOUT_MS`), integrated with Vercel (`client/vercel.json`) and Render (`https://fixvault-backend.onrender.com`), and merged into `main` with **Antigravity**.
+- **Phases 1–3 (Code0):** Built backend foundation and MongoDB connectivity (`643141d`), JWT authentication (`6d74d1b`), and Fix CRUD + authorization (`aa6bde4`) with Code0 until its quota expired prior to final Phase 3 Git submission (the developer manually verified, staged, committed `aa6bde4`, and pushed; `.code0/tasks/*.md` records remain untouched).
+- **Phases 4–9 (Antigravity + manual QA):** Antigravity assisted with `$text` search, comments/upvotes, dashboard statistics, the React UI, isolated verification, production hardening, and Vercel/Render integration, paired with the developer's **21 local** and **23 live** manual Chrome checks.
 
 ---
 
@@ -123,18 +121,17 @@ Synthetic demo accounts for walkthroughs:
 
 ---
 
-## 9. Preliminary assessment compliance checklist
+## 9. Assessment compliance & submission checklist
 
-*(Employer items below marked **Pending (Original Instructions Required)** until the original Frigga Cloud assessment specification is reviewed.)*
-
-| Item | Status | Notes |
+| Item | Status | Verified Details |
 | --- | --- | --- |
-| Practical problem & MERN architecture | Ready | Documented in [README.md](../README.md) |
-| Backend REST API (`14` endpoints) & MongoDB | Verified | `49` passing `node --test` checks |
-| Responsive React frontend (`client/`) | Verified | `46` mocked Vitest checks + `21/21` manual Chrome checks |
-| Git branch history & `main` sync (`7634ff8`) | Verified | All 7 phase commits preserved |
-| Secret & `.gitignore` hygiene | Verified | Zero leaked credentials or `.env` files |
-| Official Code0 evidence format | **Pending** | Original instructions required (3 genuine `.code0/tasks/*.md` files preserved locally) |
-| Live deployment vs GitHub-only requirement | **Pending** | Original instructions required |
-| Required screenshot submission / PDF / video format | **Pending** | Original instructions required (`8` captures stored in `docs/screenshots/`) |
-| Repository visibility & submission deadline | **Pending** | Original instructions required |
+| Practical problem & MERN architecture | **Verified** | Documented in [README.md](../README.md) with architecture & ER diagrams |
+| Backend test suite (`npm test`) | **Verified** | **58 reported passes** (`44` Phase 2–6 subtests + `8` Phase 9 hardening subtests + `6` suite blocks) |
+| Frontend automated tests (`npm --prefix client test`) | **Verified** | **47 passed** across 6 Vitest suites using mocked APIs in `jsdom` |
+| Local manual Chrome testing | **Verified** | **21/21 passed** against local Vite + Express + Atlas |
+| Live manual Chrome testing (`https://fixvault.vercel.app`) | **Verified** | **23/23 passed** against Vercel + Render + Atlas |
+| Public GitHub repository | **Verified** | Publicly accessible without auth at https://github.com/uwais12345/FixVault |
+| Code0 development activities | **Verified** | **3 genuine activities documented** in [README.md](../README.md#15-ai-development-experience--code0) (local `.code0/tasks/` preserved) |
+| Live deployment | **Completed** | https://fixvault.vercel.app & https://fixvault-backend.onrender.com/api/health (+ 5-min UptimeRobot monitor) |
+| Screenshots & demo walkthrough | **Verified** | `8` Chrome PNG captures in `docs/screenshots/` + walkthrough in this guide |
+| Assessment email submission | **Pending** | Manual email submission of public repo link due by **14 December 2026, 8:15 PM IST** |

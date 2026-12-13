@@ -473,7 +473,7 @@ Verified on an isolated clone of `main` (`7634ff8`) outside the main repository,
 
 ## 15. AI Development Experience — Code0
 
-FixVault was built phase-by-phase on dedicated feature branches (`code0/c-users-mohamed-uwais-code0-plans-fixvault-phase-1-step-1`, `feature/fix-crud`, `feature/fix-search`, `feature/comments-upvotes`, `feature/dashboard-stats`, `feature/react-frontend`, `docs/final-submission`, `docs/code0-experience`) and integrated into `main` via PRs #1–#3 and fast-forward documentation merges without rewriting history. **Code0** (VS Code extension) was used for Phases **1–3** until its usage allowance was exhausted; Phases **4–8** were subsequently assisted by **Antigravity**. Raw local `.code0/tasks/` plan notes are preserved outside committed Git history.
+FixVault was built phase-by-phase on dedicated feature branches (`code0/c-users-mohamed-uwais-code0-plans-fixvault-phase-1-step-1`, `feature/fix-crud`, `feature/fix-search`, `feature/comments-upvotes`, `feature/dashboard-stats`, `feature/react-frontend`, `docs/final-submission`, `docs/code0-experience`, `feature/production-deployment`) and integrated into `main` cleanly without rewriting history. **Code0** (VS Code extension) drove the core backend foundation, JWT authentication, and Fix CRUD workflows in Phases **1–3** until its quota was exhausted; **Antigravity** then assisted across Phases **4–9** (search, interactions, dashboard, React UI, verification, documentation, and deployment hardening), alongside manual developer verification and Git completions. Raw local `.code0/tasks/` notes are preserved outside Git history.
 
 ### Code0 Activity 1 — Backend foundation and MongoDB integration (Phase 1)
 
@@ -502,10 +502,9 @@ FixVault was built phase-by-phase on dedicated feature branches (`code0/c-users-
 - **Final outcome:** Validated, author-scoped Fix CRUD API integrated cleanly via PR #2 (`949cec7`).
 - **Relevant Git commit:** `aa6bde4` (`feat: implement fix CRUD with validation and authorization`, merged via PR #2 `949cec7`)
 
-### Subsequent Antigravity assistance and manual verification (Phases 4–8)
+### AI-assisted continuation workflow (Phases 4–9)
 
-- **Phases 4–7 (Antigravity):** Implemented MongoDB `$text` search (`31bafd5`), comments and atomic upvotes (`8807b75`), dashboard aggregations (`efb9442`), and the Vite + React frontend (`12bf22e`), merged into `main` via PR #2 (`949cec7`) and PR #3 (`7634ff8`). Automated checks executed by Antigravity cover `46` mocked Vitest unit/component tests in `jsdom` and `49` backend `node --test` passes against MongoDB Atlas; separately, the developer independently executed **21 manual Chrome workflow checks** and captured the 8 approved screenshots in `docs/screenshots/`.
-- **Phases 8–9 (Antigravity):** Clean-clone `npm ci` verification, 3-package dependency audits (`0` production vulnerabilities via `npm audit --omit=dev`; `2` moderate dev-only `minimatch` advisories via root `nodemon`), `14` HTTP requests covering `13` unique endpoints in the isolated fresh-clone smoke test (`GET /api/fixes` verified separately), documentation (`8c7b9f5`, `c14d23a`), and Phase 9 production hardening + Vercel/Render integration (`e8f2530`, `aefe9c4`).
+After Code0's allowance ran out at the end of Phase 3, **Antigravity** assisted with the remaining backend/frontend implementation (`31bafd5` `$text` search, `8807b75` comments & atomic upvotes, `efb9442` dashboard aggregations, `12bf22e` React frontend), clean-clone verification (`8c7b9f5`, `c14d23a`), and Phase 9 production hardening & deployment (`e8f2530`, `aefe9c4`, `bb1a710`). Automated `node --test` and mocked Vitest suites were executed by the AI coding agents, while the developer independently ran **21 local** and **23 live** manual Chrome workflow checks and captured the 8 approved screenshots.
 
 ---
 

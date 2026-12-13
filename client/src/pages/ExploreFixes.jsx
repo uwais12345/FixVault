@@ -149,7 +149,7 @@ export default function ExploreFixes() {
         <div>
           <h1 className="page-title">Explore Fixes</h1>
           <p className="page-subtitle">
-            Browse community solutions or search with MongoDB text search across titles, errors, and tags.
+            Browse community solutions or search across titles, error messages, and tags.
           </p>
         </div>
 
@@ -252,7 +252,7 @@ export default function ExploreFixes() {
         </div>
 
         <p className="input-hint">
-          Filters and sorting run client-side on loaded results (server pagination is not implemented). MongoDB text search matches whole/stemmed tokens rather than arbitrary substrings.
+          Search matches keywords across titles, error messages, and tags.
         </p>
       </div>
 

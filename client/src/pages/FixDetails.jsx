@@ -307,7 +307,7 @@ export default function FixDetails() {
           <ConfirmDialog
             open={isDeleteOpen}
             title="Delete fix?"
-            message={`Are you sure you want to permanently delete "${fix.title}"? This cannot be undone, and associated comments are removed by the backend using sequential non-transactional cleanup.`}
+            message={`Are you sure you want to permanently delete "${fix.title}"? This will also delete its associated comments and cannot be undone.`}
             error={deleteError}
             confirmLabel="Delete Fix"
             cancelLabel="Cancel"

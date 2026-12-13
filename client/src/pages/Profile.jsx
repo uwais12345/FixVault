@@ -138,26 +138,20 @@ export default function Profile() {
         )}
 
         {!isLoadingStats && !statsError && (
-          <>
-            <div className="profile-stats-grid">
-              <StatCard
-                label="Authored Fixes"
-                value={authoredCount}
-                icon={Wrench}
-                note="Fixes created by your account"
-              />
-              <StatCard
-                label="Received Upvotes"
-                value={receivedUpvotes}
-                icon={ThumbsUp}
-                note="Upvotes received on your authored fixes (not votes you cast)"
-              />
-            </div>
-
-            <p className="input-hint" style={{ marginTop: '0.75rem' }}>
-              Contribution statistics are derived client-side from GET /api/fixes and are limited to the returned dataset.
-            </p>
-          </>
+          <div className="profile-stats-grid">
+            <StatCard
+              label="Authored Fixes"
+              value={authoredCount}
+              icon={Wrench}
+              note="Fixes created by your account"
+            />
+            <StatCard
+              label="Received Upvotes"
+              value={receivedUpvotes}
+              icon={ThumbsUp}
+              note="Upvotes received on your authored fixes (not votes you cast)"
+            />
+          </div>
         )}
       </section>
     </section>

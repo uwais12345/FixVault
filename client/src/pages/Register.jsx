@@ -159,7 +159,7 @@ export default function Register() {
             type="password"
             autoComplete="new-password"
             placeholder="Create a strong password"
-            hint="Use 8–72 characters. Note: bcrypt evaluates up to 72 UTF-8 bytes."
+            hint="Use 8–72 characters."
             value={password}
             onChange={(event) => {
               setPassword(event.target.value);

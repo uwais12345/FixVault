@@ -88,7 +88,7 @@ export default function MyFixes() {
         <div>
           <h1 className="page-title">My Fixes</h1>
           <p className="page-subtitle">
-            Manage bug fixes authored by your account ({myFixes.length}{' '}
+            Manage your published bug fixes ({myFixes.length}{' '}
             {myFixes.length === 1 ? 'fix' : 'fixes'}).
           </p>
         </div>
@@ -98,10 +98,6 @@ export default function MyFixes() {
           New Fix
         </Link>
       </div>
-
-      <p className="input-hint" style={{ marginBottom: '1rem' }}>
-        Filtered client-side from GET /api/fixes (no server-side author filter or pagination). The backend remains the authoritative check on edits and deletions.
-      </p>
 
       {statusNotice && (
         <div className="alert alert--success" role="status">
@@ -171,7 +167,7 @@ export default function MyFixes() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete fix?"
-        message={`Are you sure you want to permanently delete "${deleteTarget?.title || 'this fix'}"? This cannot be undone, and associated comments are removed by the backend using sequential non-transactional cleanup.`}
+        message={`Are you sure you want to permanently delete "${deleteTarget?.title || 'this fix'}"? This will also delete its associated comments and cannot be undone.`}
         error={deleteError}
         confirmLabel="Delete Fix"
         cancelLabel="Cancel"

@@ -1,4 +1,4 @@
-# FixVault — Live Demo & Assessment Walkthrough Guide
+# FixVault — Live Demo Guide
 
 **Tagline:** *Fix it once, never debug it twice.*
 
@@ -88,29 +88,27 @@ Synthetic demo accounts for walkthroughs:
 
 ---
 
-## 5. Technical architecture talking points (interview summary)
+## 5. Technical architecture highlights
 
-- **Why Vite `/api` proxy?** Keeps Express free of permissive wildcard CORS in local dev/preview while cleanly separating `client/` and `server/`.
-- **Why Axios + `AuthContext` epoch refs?** Prevents an in-flight `401` from an older session from wiping out a newer login token, and preserves stored tokens during temporary network outages (with a retry option).
-- **Why `$facet` + `Promise.all()` in `GET /api/stats`?** Computes six Fix aggregations in one database pass while counting Users and non-orphan Comments concurrently, trading multi-collection snapshot isolation for low latency.
-- **Why non-transactional comment cleanup?** Simple sequential `Fix.findOneAndDelete` followed by `Comment.deleteMany` plus post-save `Fix.exists` recheck works without requiring a multi-document transaction setup, with `Comment.aggregate()` `$lookup` guarding dashboard counts if an edge crash ever leaves an orphan.
-
----
-
-## 6. Verified testing & quality baseline
-
-- **Backend integration & production hardening tests (`npm test`):** `58` passed, `0` failed, `0` skipped (`44` Phase 2–6 subtests + `8` Phase 9 hardening subtests + `6` suite blocks) against MongoDB Atlas.
-- **Frontend unit/component tests (`npm --prefix client test`):** `47` passed, `0` failed, `0` skipped (`6` Vitest suites using `jsdom` and mocked APIs).
-- **Live proxy API walkthroughs:** Baseline walkthrough exercised all `14` REST endpoints across Developer A and Developer B; isolated fresh-clone smoke test ran `14` HTTP requests across `13` unique endpoints (`GET /api/fixes` verified separately); live Render/Vercel proxy health (`200`) and unauthenticated `/api/auth/me` & `/api/fixes` (`401`) verified.
-- **User-performed manual Chrome checks:** `21/21` local checks and `23/23` live production checks passed against `https://fixvault.vercel.app` (no Playwright or Puppeteer automated browser E2E suite).
-- **Code quality & audits:** ESLint `0` errors / `0` warnings; `vite build` passed with `0` chunk-size warnings; `npm audit --omit=dev`, `server`, and `client` audits `0` vulnerabilities (root full audit retains `2` moderate dev-only `minimatch@10.2.6` advisories via `nodemon@3.1.14`).
+- **Same-origin API routing:** Local development uses Vite's `/api` proxy, and production uses Vercel rewrites in `client/vercel.json`, keeping the backend clean without permissive CORS rules while forwarding `Authorization: Bearer` headers.
+- **Session & stale-response protection:** `AuthContext` pairs `AbortController` cancellations with a session epoch check in Axios interceptors so an older `401` cannot overwrite a newer login, and network timeouts (`75s` in production builds for Render free-tier cold starts) display recovery guidance without retrying mutations.
+- **Database aggregations (`GET /api/stats`):** Combines `User.countDocuments()`, `Comment.aggregate()` (`$lookup` excluding any orphaned comments), and a single-pass `Fix.aggregate([{ $facet: ... }])` concurrently via `Promise.all()`.
+- **Non-transactional comment cleanup:** `DELETE /api/fixes/:id` deletes the parent fix atomically (`Fix.findOneAndDelete`) followed by `Comment.deleteMany({ fix })`, while `createComment` rechecks parent existence after save to keep comment deletion simple without requiring multi-document transactions.
 
 ---
 
-## 7. AI-assisted development workflow
+## 6. Testing & quality summary
 
-- **Phases 1–3 (Code0):** Built backend foundation and MongoDB connectivity (`643141d`), JWT authentication (`6d74d1b`), and Fix CRUD + authorization (`aa6bde4`) with Code0 until its quota expired prior to final Phase 3 Git submission (the developer manually verified, staged, committed `aa6bde4`, and pushed; `.code0/tasks/*.md` records remain untouched).
-- **Phases 4–9 (Antigravity + manual QA):** Antigravity assisted with `$text` search, comments/upvotes, dashboard statistics, the React UI, isolated verification, production hardening, and Vercel/Render integration, paired with the developer's **21 local** and **23 live** manual Chrome checks.
+- **Automated backend tests (`npm test`):** `58` passed (`44` integration subtests covering auth, CRUD, text search, comments/upvotes, and dashboard stats + `8` production security/hardening tests + `6` suite blocks against MongoDB Atlas).
+- **Automated frontend unit/component tests (`npm --prefix client test`):** `47` passed across `6` Vitest suites using `jsdom` and mocked API modules (not browser E2E).
+- **Manual browser testing:** `21` local checks (`http://localhost:5173`) and `23` live production checks (`https://fixvault.vercel.app`) verified manually in Chrome across registration, login, dashboard charts, CRUD, text search, upvotes, comments, ownership enforcement, and mobile responsiveness.
+- **Live endpoints, lint, build & audits:** Deployed health endpoints (`https://fixvault.vercel.app/api/health` and `https://fixvault-backend.onrender.com/api/health`) return `200`, unauthenticated protected proxy requests return `401`, ESLint reports `0` errors/warnings, `vite build` succeeds cleanly, and production dependency audits (`npm audit --omit=dev`, `server`, `client`) report `0` vulnerabilities (root full `npm audit` lists `2` moderate dev-only `minimatch` advisories via `nodemon`).
+
+---
+
+## 7. Development workflow
+
+The three core Code0 engineering activities (backend foundation, JWT authentication, and Fix CRUD/authorization) are documented in detail in the [AI Development Experience — Code0](../README.md#15-ai-development-experience--code0) section of `README.md`. After Code0's usage quota was reached at the end of Fix CRUD, subsequent backend search, community interactions, dashboard aggregation, React UI, verification, and deployment configuration were completed with Antigravity assistance alongside manual browser testing and Git review.
 
 ---
 
@@ -118,20 +116,3 @@ Synthetic demo accounts for walkthroughs:
 
 - **Current limitations:** `localStorage` JWT storage; 1-hour JWT lifetime without refresh tokens or server-side revocation; `bcrypt` 72-byte UTF-8 truncation vs 72-character check; Vercel same-origin `/api` rewrites only (no split-origin CORS setup); free-tier cold starts & usage limits (Render/Vercel/Atlas); shared development/deployed database; conservative `TRUST_PROXY_HOPS=0` & in-memory rate limiting (resets on restart and may group shared proxy IPs); client-side filtering/pagination over loaded fixes; token-based MongoDB `$text` matching; sequential (non-transactional) comment cleanup; non-snapshot `Promise.all` dashboard queries; mocked Vitest + manual Chrome verification rather than automated browser E2E.
 - **Future improvements (not yet implemented):** `HttpOnly` cookie sessions with refresh rotation, server-side pagination/filters, Express origin-restricted CORS or same-origin deployment bundle, MongoDB transactions for deletion cascades, comment edit/delete, and Playwright CI browser tests.
-
----
-
-## 9. Assessment compliance & submission checklist
-
-| Item | Status | Verified Details |
-| --- | --- | --- |
-| Practical problem & MERN architecture | **Verified** | Documented in [README.md](../README.md) with architecture & ER diagrams |
-| Backend test suite (`npm test`) | **Verified** | **58 reported passes** (`44` Phase 2–6 subtests + `8` Phase 9 hardening subtests + `6` suite blocks) |
-| Frontend automated tests (`npm --prefix client test`) | **Verified** | **47 passed** across 6 Vitest suites using mocked APIs in `jsdom` |
-| Local manual Chrome testing | **Verified** | **21/21 passed** against local Vite + Express + Atlas |
-| Live manual Chrome testing (`https://fixvault.vercel.app`) | **Verified** | **23/23 passed** against Vercel + Render + Atlas |
-| Public GitHub repository | **Verified** | Publicly accessible without auth at https://github.com/uwais12345/FixVault |
-| Code0 development activities | **Verified** | **3 genuine activities documented** in [README.md](../README.md#15-ai-development-experience--code0) (local `.code0/tasks/` preserved) |
-| Live deployment | **Completed** | https://fixvault.vercel.app & https://fixvault-backend.onrender.com/api/health (+ 5-min UptimeRobot monitor) |
-| Screenshots & demo walkthrough | **Verified** | `8` Chrome PNG captures in `docs/screenshots/` + walkthrough in this guide |
-| Assessment email submission | **Pending** | Manual email submission of public repo link due by **14 December 2026, 8:15 PM IST** |

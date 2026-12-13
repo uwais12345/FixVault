@@ -22,7 +22,7 @@ A full-stack MERN developer knowledge base for recording solved bug fixes, searc
 - [12. Database design](#12-database-design)
 - [13. REST API documentation](#13-rest-api-documentation)
 - [14. Testing and quality assurance](#14-testing-and-quality-assurance)
-- [15. Development workflow and Code0 attribution](#15-development-workflow-and-code0-attribution)
+- [15. AI Development Experience — Code0](#15-ai-development-experience--code0)
 - [16. Security considerations](#16-security-considerations)
 - [17. Known limitations](#17-known-limitations)
 - [18. Future enhancements](#18-future-enhancements)
@@ -445,14 +445,41 @@ Verified on an isolated clone of `main` (`7634ff8`) outside the main repository,
 
 ---
 
-## 15. Development workflow and Code0 attribution
+## 15. AI Development Experience — Code0
 
-FixVault was built phase-by-phase on dedicated feature branches (`code0/...`, `feature/fix-crud`, `feature/fix-search`, `feature/comments-upvotes`, `feature/dashboard-stats`, `feature/react-frontend`, `docs/final-submission`) integrated into `main` via PRs #1–#3 without rewriting history.
+FixVault was built phase-by-phase on dedicated feature branches (`code0/c-users-mohamed-uwais-code0-plans-fixvault-phase-1-step-1`, `feature/fix-crud`, `feature/fix-search`, `feature/comments-upvotes`, `feature/dashboard-stats`, `feature/react-frontend`, `docs/final-submission`, `docs/code0-experience`) and integrated into `main` via PRs #1–#3 and fast-forward documentation merges without rewriting history. **Code0** (VS Code extension) was used for Phases **1–3** until its usage allowance was exhausted; Phases **4–8** were subsequently assisted by **Antigravity**. Raw local `.code0/tasks/` plan notes are preserved outside committed Git history.
 
-- **Phases 1–3 (Code0):** Backend foundation and MongoDB connectivity (`643141d`), JWT authentication (`6d74d1b`), and Fix CRUD + authorization (`aa6bde4`) were developed using **Code0**. Phase 3's final Git commit (`aa6bde4`) was completed manually after Code0 allowance was exhausted; the historical `.code0/tasks/6b1db8f8cefa7ecc4366fe29.md` checklist preserves that original unchecked final item without retroactive edits.
-- **Phases 4–7 (Antigravity):** MongoDB text search (`31bafd5`), comments & atomic upvotes (`8807b75`), dashboard aggregation (`efb9442`), and the React frontend (`12bf22e`) were implemented with **Antigravity**.
-- **Phase 8 (Antigravity):** Repository audit, branch synchronization (`7634ff8`), documentation polish, and final assessment preparation.
-- Untracked `.code0/tasks/` notes are preserved locally outside committed Git history pending exact employer submission requirements.
+### Code0 Activity 1 — Backend foundation and MongoDB integration (Phase 1)
+
+- **Development objective:** Establish the Express server skeleton, environment template, MongoDB Atlas connection helper, and health check endpoint (`GET /api/health`).
+- **How Code0 assisted:** Generated the structured Phase 1 plan (`6b1d3a5ad7eb80308e11f9da`), created `server/server.js`, `server/config/db.js`, and `server/.env.example`, and prepared the baseline backend configuration.
+- **What the developer independently verified:** Reviewed and approved the Phase 1 Code0 plan, configured private MongoDB Atlas credentials locally in untracked `server/.env`, stopped a stale Node.js process on port `5000`, and merged PR #1 (`ec4f788`) on GitHub.
+- **Actual verification evidence:** Confirmed `GET /api/health` returned HTTP `200` (`status: "ok", database: "connected"`) against MongoDB Atlas prior to Phase 2.
+- **Final outcome:** Working Express + MongoDB Atlas baseline preserved across all subsequent phases.
+- **Relevant Git commit:** `643141d` (`feat: establish Express backend and MongoDB configuration`, merged via PR #1 `ec4f788`)
+
+### Code0 Activity 2 — JWT authentication and protected routes (Phase 2)
+
+- **Development objective:** Implement user registration, credential login, `bcrypt` password hashing, signed 1-hour JWT issuance, bearer middleware, centralized error handling, and `GET /api/auth/me`.
+- **How Code0 assisted:** Created the Phase 2 implementation plan (`6b1dad1aa25f3964b64a1b43`), installed `bcrypt`, `jsonwebtoken`, and `express-validator` in `server/`, implemented `User.js`, `authController.js`, `authRoutes.js`, `authenticate.js`, and `errorHandler.js`, and wrote `server/tests/auth.test.js`.
+- **What the developer independently verified:** Reviewed and approved the Phase 2 Code0 plan and configured a local private `JWT_SECRET` in untracked `server/.env`. Implemented security controls include `bcrypt` hashing, `select: false` on `passwordHash`, `express-validator` input validation, signed 1-hour bearer JWT verification, and centralized error handling without returning `passwordHash` in API responses (noting remaining security boundaries and tradeoffs documented in Sections 16–17).
+- **Actual verification evidence:** `11` passing `node --test` checks reported after Phase 2 (`server/tests/auth.test.js` 10 subtests + 1 suite block, executed by the AI coding agent against MongoDB Atlas).
+- **Final outcome:** Stateless 1-hour bearer JWT authentication and `/api/auth/me` verification integrated cleanly into `main` via PR #2 (`949cec7`).
+- **Relevant Git commit:** `6d74d1b` (`feat: implement secure JWT authentication`, merged via PR #2 `949cec7`)
+
+### Code0 Activity 3 — Bug fix CRUD, validation and authorization (Phase 3)
+
+- **Development objective:** Implement creating, reading, updating, and deleting bug fixes with schema/request validation and server-side author-only ownership enforcement.
+- **How Code0 assisted:** Drafted the Phase 3 implementation plan (`6b1db8f8cefa7ecc4366fe29`), created `Fix.js`, `fixController.js`, `fixRoutes.js`, and `server/tests/fixes.test.js`, and wrote Phase 3 API documentation before its usage allowance ran out prior to Git submission.
+- **What the developer independently verified:** Reviewed and approved the Phase 3 plan; after Code0 quota exhaustion, the developer manually handled final Git staging, commit creation (`aa6bde4`, authored solely by `uwais12345` without a Copilot co-author trailer, while `[ ] Verifying and committing Fix CRUD` remains preserved unchecked in `.code0/tasks/6b1db8f8cefa7ecc4366fe29.md`), and pushing `feature/fix-crud` to GitHub.
+- **Actual verification evidence:** `21` total passing `node --test` checks reported across Phases 2–3 (`server/tests/auth.test.js` + `server/tests/fixes.test.js`, executed by the AI agent against MongoDB Atlas), confirming `400` protected-field rejections and `403` non-author update/delete rejections.
+- **Final outcome:** Validated, author-scoped Fix CRUD API integrated cleanly via PR #2 (`949cec7`).
+- **Relevant Git commit:** `aa6bde4` (`feat: implement fix CRUD with validation and authorization`, merged via PR #2 `949cec7`)
+
+### Subsequent Antigravity assistance and manual verification (Phases 4–8)
+
+- **Phases 4–7 (Antigravity):** Implemented MongoDB `$text` search (`31bafd5`), comments and atomic upvotes (`8807b75`), dashboard aggregations (`efb9442`), and the Vite + React frontend (`12bf22e`), merged into `main` via PR #2 (`949cec7`) and PR #3 (`7634ff8`). Automated checks executed by Antigravity cover `46` mocked Vitest unit/component tests in `jsdom` and `49` backend `node --test` passes against MongoDB Atlas; separately, the developer independently executed **21 manual Chrome workflow checks** and captured the 8 approved screenshots in `docs/screenshots/`.
+- **Phase 8 (Antigravity):** Clean-clone `npm ci` verification, 3-package dependency audits (`0` production vulnerabilities via `npm audit --omit=dev`; `2` moderate dev-only `minimatch` advisories via root `nodemon`), `14` HTTP requests covering `13` unique endpoints in the isolated fresh-clone smoke test (`GET /api/fixes` was verified separately in the baseline Developer A/B/A walkthrough, backend `fixes.test.js`, and manual Chrome checks), and final documentation (`8c7b9f5`).
 
 ---
 
